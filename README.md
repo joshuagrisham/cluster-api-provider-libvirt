@@ -23,6 +23,8 @@ There also appear to be [several other ones on GitHub](https://github.com/search
 
 - CAPLV version `0.1.x` is **_ONLY_** compatible with CAPI `1.10.x` and API version `v1beta1`
 - CAPLV version `0.2.x` is **_ONLY_** compatible with CAPI `1.12.x` and API version `v1beta2`
+- CAPLV version `0.3.x` is compatible with CAPI `1.13.x`, `1.14.x`, and `1.15.x` and API version `v1beta2`
+  - If you are using RKE2, use version `0.27.x` of the [RKE2 providers](https://github.com/rancher/cluster-api-provider-rke2)
 
 The reason it is like this is so that CAPLV `0.1.x` can be used out-of-the-box with Rancher 2.13.x and Rancher Turtles (otherwise it throws errors that it does not support `v1beta2`).
 
@@ -189,7 +191,7 @@ clusterctl init --infrastructure libvirt --bootstrap kubeadm --control-plane kub
 ```
 
 > [!NOTE]
-> Enabling the topology feature flag (as per the example above) is highly recommend if you wish to create `Clusters` using a `ClusterClass`!
+> Enabling the topology feature flag (as per the example above) is highly recommend if you wish to create `Clusters` using a `ClusterClass`! From CAPI `1.15` it is enabled by default.
 
 In order to work with CAPI, our clusters will need to have a stable control plane endpoint defined before we can create them. You are free to create or use an existing external load balancer for this purpose, but the examples and templates provided by CAPLV use [kube-vip](https://kube-vip.io/) to advertise a pre-determined IP address from inside of the cluster during the startup process.
 
@@ -205,12 +207,13 @@ export LIBVIRT_SSH_PUBLIC_KEY="ssh-rsa AAAAB3Nza..." # Set to the value of a pub
 ## Additional optional default environment variables:
 #export LIBVIRT_CONTROL_PLANE_ENDPOINT_PORT=6443
 #export LIBVIRT_SSH_USER=clusteradmin
+#export LIBVIRT_CPU_MODE=host-passthrough # not used by the "clusterclass" flavors; see "CPU mode" below
 #export LIBVIRT_CONTROL_PLANE_CPU=2
 #export LIBVIRT_CONTROL_PLANE_MEMORY=3072
 #export LIBVIRT_CONTROL_PLANE_DISK_SIZE=20
-#export LIBVIRT_WORKER_MACHINE_CPU=1
-#export LIBVIRT_WORKER_MACHINE_MEMORY=1024
-#export LIBVIRT_WORKER_MACHINE_DISK_SIZE=20
+#export LIBVIRT_WORKER_CPU=1
+#export LIBVIRT_WORKER_MEMORY=1536
+#export LIBVIRT_WORKER_DISK_SIZE=20
 ```
 
 Then create the cluster manifest using `clusterctl`:
@@ -306,8 +309,38 @@ clusterctl generate cluster my-cluster --flavor clusterclass-rke2 > my-cluster.y
 
 For more examples, feel free to head on over to the [examples](./examples/) folder!
 
+### CPU mode
+
+Some distributions will not boot on the very basic CPU model that the hypervisor uses by default. For example, RHEL 9 and its derivatives (Rocky Linux 9, AlmaLinux 9, etc) require at least `x86-64-v2` and will otherwise panic with `Fatal glibc error: CPU does not support x86-64-v2`.
+
+This also affects container images, regardless of which distribution the virtual machine itself is running. For example, the `calico-node` container used by RKE2's default CNI (`canal`) will crash with the same error, which leaves you with `Nodes` that are `Ready` but without a working pod network.
+
+You can control this with `spec.cpuMode` (and `spec.cpuModel`) of the `LibvirtMachine[Template]`, which map to Libvirt's [CPU model configuration](https://libvirt.org/formatdomain.html#cpu-model-and-topology):
+
+| `cpuMode` | Description |
+| --- | --- |
+| _(not set)_ | Use the hypervisor's default CPU |
+| `host-passthrough` | Expose the host's CPU as-is |
+| `host-model` | Use the closest matching CPU model known by Libvirt |
+| `maximum` | Enable every feature that the hypervisor can provide |
+| `custom` | Use the model named in `cpuModel` (required for this mode), e.g. `Skylake-Client` |
+
+```yaml
+spec:
+  template:
+    spec:
+      cpu: 2
+      cpuMode: host-passthrough
+```
+
+The provided templates use `host-passthrough` unless you change it, either with `LIBVIRT_CPU_MODE` or, for the `ClusterClass`-based flavors, with the `cpuMode` variable of the `Cluster`. Run `virsh domcapabilities` on the Libvirt host to see which modes and models it supports.
+
+The CPU mode is only applied when a virtual machine is created. To change it for an existing cluster, create a new `LibvirtMachineTemplate` and reference it from the control plane or `MachineDeployment` so that the machines are rolled out again.
+
 ## Troubleshooting and other considerations
 
+- The Kubeadm templates install [Flannel](https://github.com/flannel-io/flannel) using its default manifest, which only works with the pod CIDR `10.244.0.0/16`. If you set `POD_CIDR` to something else then you also need to change how the CNI is installed. Clusters created from the templates in CAPLV `0.2.x` used `10.42.0.0/16`, so their Flannel pods fail with `subnet "10.244.0.0/16" specified in the flannel net config doesn't contain ...`; set `POD_CIDR='["10.244.0.0/16"]'` when using those templates.
+- If Docker and Libvirt are running on the same host, their firewall rules can conflict. See [Using Docker and Libvirt on the same host](#using-docker-and-libvirt-on-the-same-host) if your virtual machines cannot reach the internet, or if the bootstrap cluster cannot reach your new cluster's control plane endpoint.
 - If you have any problems, you can check the logs of the `caplv-controller-manager` pod or the other various CAPI controller pods to see if they give any clues.
 - You can also log in to the virtual machines over SSH using its IP address and the SSH key that you provided. Of particular help is the `cloud-final` journal log (`sudo journalctl -u cloud-final`) but you can also check anything else you wish within the VM.
 - If there was an unrecoverable problem creating your virtual machine, or you have some orphaned Libvirt resources, you might need to clean then up manually to help resolve some issues. `virsh` is your friend here (`virsh vol-list`, `virsh vol-delete`, etc).
@@ -318,3 +351,20 @@ For more examples, feel free to head on over to the [examples](./examples/) fold
 - As mentioned above, the desired Libvirt network, storage pool, and disk backing images must be available and managed directly on the host OS before they can be used--CAPLV does not currently have any features to support managing these type of resources!
 - Currently, the CAPLV controller does not set any [status conditions](https://github.com/kubernetes-sigs/cluster-api/blob/main/docs/proposals/20240916-improve-status-in-CAPI-resources.md) on the CAPLV resources. Support will ideally be added for this in a coming release!
 - Unit tests and e2e tests are not developed or tested.
+
+### Using Docker and Libvirt on the same host
+
+If your bootstrap cluster runs in Docker (`kind`, `k3d`, etc) on the same host as Libvirt, you may run into one or both of these problems, depending on your versions and firewall backend:
+
+- Docker drops forwarded traffic that it does not know about, so the virtual machines cannot reach the internet
+- Libvirt rejects new inbound connections to networks using `<forward mode='nat'/>`, so the bootstrap cluster cannot reach the virtual machines
+
+One way to solve both is to use a network with `<forward mode='open'/>` (and without the `<nat>` element), for which Libvirt does not add any firewall rules, and then to add the necessary rules yourself. For the example `k8s` network:
+
+```sh
+sudo iptables -I DOCKER-USER -i virbr1 -j ACCEPT
+sudo iptables -I DOCKER-USER -o virbr1 -j ACCEPT
+sudo iptables -t nat -I POSTROUTING -s 192.168.128.0/24 ! -d 192.168.128.0/24 -j MASQUERADE
+```
+
+These rules are lost when you restart your host, so you will need to add them again or persist them using your distribution's preferred method. If your host uses `firewalld`, also set the zone of the bridge in the network definition, e.g. `<bridge name='virbr1' zone='libvirt' stp='on' delay='0'/>`.

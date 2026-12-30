@@ -65,4 +65,45 @@ var _ = Describe("LibvirtMachine Controller", func() {
 			// Example: If you expect a certain status condition after reconciliation, verify it here.
 		})
 	})
+
+	Context("When validating the CPU configuration", func() {
+		mode := func(m infrav1.CPUMode) *infrav1.CPUMode { return &m }
+		model := func(m string) *string { return &m }
+
+		DescribeTable("cpuMode and cpuModel",
+			func(cpuMode *infrav1.CPUMode, cpuModel *string, valid bool) {
+				machine := &infrav1.LibvirtMachine{
+					ObjectMeta: metav1.ObjectMeta{GenerateName: "cpu-", Namespace: "default"},
+					Spec:       infrav1.LibvirtMachineSpec{CPUMode: cpuMode, CPUModel: cpuModel},
+				}
+				err := k8sClient.Create(context.Background(), machine)
+				if !valid {
+					Expect(errors.IsInvalid(err)).To(BeTrue(), "expected an invalid error, got: %v", err)
+					return
+				}
+				Expect(err).NotTo(HaveOccurred())
+				Expect(k8sClient.Delete(context.Background(), machine)).To(Succeed())
+
+				external := getLibvirtClientMachine(machine)
+				if cpuMode != nil {
+					Expect(external.CPUMode).To(Equal(string(*cpuMode)))
+				} else {
+					Expect(external.CPUMode).To(BeEmpty())
+				}
+				if cpuModel != nil {
+					Expect(external.CPUModel).To(Equal(*cpuModel))
+				} else {
+					Expect(external.CPUModel).To(BeEmpty())
+				}
+			},
+			Entry("accepts neither", nil, nil, true),
+			Entry("accepts host-passthrough", mode(infrav1.CPUModeHostPassthrough), nil, true),
+			Entry("accepts custom with a model", mode(infrav1.CPUModeCustom), model("Skylake-Client"), true),
+			Entry("rejects an unknown mode", mode("bogus"), nil, false),
+			Entry("rejects custom without a model", mode(infrav1.CPUModeCustom), nil, false),
+			Entry("rejects a model without a mode", nil, model("Skylake-Client"), false),
+			Entry("rejects a model with another mode", mode(infrav1.CPUModeHostModel), model("Skylake-Client"), false),
+			Entry("rejects a model containing markup", mode(infrav1.CPUModeCustom), model("</model>"), false),
+		)
+	})
 })

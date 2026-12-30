@@ -12,7 +12,24 @@ const (
 	MachineFinalizer = "libvirtmachine.infrastructure.cluster.x-k8s.io"
 )
 
+// CPUMode is the libvirt CPU mode used for a virtual machine.
+// +kubebuilder:validation:Enum=host-passthrough;host-model;maximum;custom
+// +enum
+type CPUMode string
+
+const (
+	// CPUModeHostPassthrough exposes the host's CPU to the virtual machine without modification.
+	CPUModeHostPassthrough CPUMode = "host-passthrough"
+	// CPUModeHostModel uses the CPU model known by libvirt which most closely matches the host's CPU.
+	CPUModeHostModel CPUMode = "host-model"
+	// CPUModeMaximum enables every CPU feature which the hypervisor is able to provide.
+	CPUModeMaximum CPUMode = "maximum"
+	// CPUModeCustom uses the named CPU model given in CPUModel.
+	CPUModeCustom CPUMode = "custom"
+)
+
 // LibvirtMachineSpec defines the desired state of LibvirtMachine
+// +kubebuilder:validation:XValidation:rule="has(self.cpuModel) == (has(self.cpuMode) && self.cpuMode == 'custom')",message="cpuModel must be set when cpuMode is 'custom', and must not be set otherwise"
 type LibvirtMachineSpec struct {
 	// Network is the name of the network to which the LibvirtMachine will be connected. Uses the 'default' network if not specified.
 	// Assumes that the network already exists and has DHCP enabled. TODO: Support static IPs and specify hostname per LibvirtMachine?
@@ -26,6 +43,21 @@ type LibvirtMachineSpec struct {
 
 	// CPU is the number of virtual CPUs assigned to the LibvirtMachine.
 	CPU int32 `json:"cpu"`
+
+	// CPUMode is the libvirt CPU mode of the LibvirtMachine: one of "host-passthrough", "host-model", "maximum", or "custom".
+	// Uses the default CPU of the hypervisor if not specified, which is typically a very basic model that is not able to run
+	// distributions which require a newer x86-64 microarchitecture level (e.g. RHEL 9 and its derivatives require x86-64-v2).
+	// Only applied when the virtual machine is created; changing it does not affect a virtual machine which already exists.
+	// +optional
+	CPUMode *CPUMode `json:"cpuMode,omitempty"`
+
+	// CPUModel is the name of the CPU model to use (e.g. "Skylake-Client") when CPUMode is "custom".
+	// The available models can be listed on the libvirt target host using "virsh domcapabilities".
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9._-]+$`
+	CPUModel *string `json:"cpuModel,omitempty"`
 
 	// Memory is the amount of memory (in MiB) assigned to the LibvirtMachine.
 	Memory int32 `json:"memory"`

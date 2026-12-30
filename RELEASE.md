@@ -3,7 +3,7 @@
 Currently the release process is manual. A workflow could be set up in the future. The steps below are documented just to help facilitate the manual process.
 
 ```sh
-export CAPLV_VERSION=0.2.2
+export CAPLV_VERSION=0.3.0
 
 # Generate manifests
 make manifests generate
@@ -18,9 +18,9 @@ docker build --push \
   -t ghcr.io/joshuagrisham/cluster-api-provider-libvirt:$CAPLV_VERSION \
   .
 
-# Tag and push as 0.2
-docker tag ghcr.io/joshuagrisham/cluster-api-provider-libvirt:$CAPLV_VERSION ghcr.io/joshuagrisham/cluster-api-provider-libvirt:0.2
-docker push ghcr.io/joshuagrisham/cluster-api-provider-libvirt:0.2
+# Tag and push as 0.3
+docker tag ghcr.io/joshuagrisham/cluster-api-provider-libvirt:$CAPLV_VERSION ghcr.io/joshuagrisham/cluster-api-provider-libvirt:0.3
+docker push ghcr.io/joshuagrisham/cluster-api-provider-libvirt:0.3
 
 # Tag and push latest
 docker tag ghcr.io/joshuagrisham/cluster-api-provider-libvirt:$CAPLV_VERSION ghcr.io/joshuagrisham/cluster-api-provider-libvirt:latest

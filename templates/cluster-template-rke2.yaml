@@ -42,6 +42,7 @@ spec:
       network: "${LIBVIRT_MACHINE_NETWORK}"
       storagePool: "${LIBVIRT_MACHINE_STORAGE_POOL}"
       cpu: ${LIBVIRT_CONTROL_PLANE_CPU:=2}
+      cpuMode: ${LIBVIRT_CPU_MODE:=host-passthrough}
       memory: ${LIBVIRT_CONTROL_PLANE_MEMORY:=3072}
       diskSize: ${LIBVIRT_CONTROL_PLANE_DISK_SIZE:=20}
       backingImagePath: ${LIBVIRT_MACHINE_BACKING_IMAGE}
@@ -58,6 +59,7 @@ spec:
       network: "${LIBVIRT_MACHINE_NETWORK}"
       storagePool: "${LIBVIRT_MACHINE_STORAGE_POOL}"
       cpu: ${LIBVIRT_WORKER_CPU:=1}
+      cpuMode: ${LIBVIRT_CPU_MODE:=host-passthrough}
       memory: ${LIBVIRT_WORKER_MEMORY:=1536}
       diskSize: ${LIBVIRT_WORKER_DISK_SIZE:=20}
       backingImagePath: ${LIBVIRT_MACHINE_BACKING_IMAGE}
