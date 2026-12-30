@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"html"
 	"log/slog"
 	"net/url"
 	"os"
@@ -16,6 +17,8 @@ type LibvirtClientMachine struct {
 	NetworkName        string
 	StoragePoolName    string
 	CPU                int32
+	CPUMode            string // libvirt CPU mode; uses the hypervisor's default CPU if empty
+	CPUModel           string // name of the CPU model; only used when CPUMode is 'custom'
 	Memory             int32  // in MiB
 	DiskSize           int32  // in GiB
 	BackingImagePath   string // path on the libvirt target where the base cloud image is located
@@ -172,35 +175,27 @@ func (vm *LibvirtClientMachine) createCloudInitISO() (string, error) {
 	return path, nil
 }
 
-func (vm *LibvirtClientMachine) Create() error {
-
-	if len(vm.Name) > 63 {
-		return fmt.Errorf("VM name '%s' is too long; must be 63 characters or less", vm.Name)
+// cpuXML returns the <cpu> element for the domain, or an empty string to use the hypervisor's default CPU
+func (vm *LibvirtClientMachine) cpuXML() string {
+	switch vm.CPUMode {
+	case "":
+		return ""
+	case "custom":
+		return fmt.Sprintf(`
+  <cpu mode='custom' match='exact'>
+    <model fallback='forbid'>%s</model>
+  </cpu>`, html.EscapeString(vm.CPUModel))
+	default:
+		return fmt.Sprintf("\n  <cpu mode='%s'/>", html.EscapeString(vm.CPUMode))
 	}
+}
 
-	slog.Debug("creating VM", "name", vm.Name)
-
-	err := vm.openClient()
-	if err != nil {
-		return err
-	}
-	defer vm.closeClient()
-
-	isoPath, err := vm.createCloudInitISO()
-	if err != nil {
-		return fmt.Errorf("failed to create cloud-init ISO: %v", err)
-	}
-
-	diskPath, err := vm.createDisk()
-	if err != nil {
-		return fmt.Errorf("failed to create disk: %v", err)
-	}
-
-	// Create the VM via libvirt XML
-	domainXML := fmt.Sprintf(`<domain type='kvm'>
+// domainXML returns the libvirt domain definition for the VM
+func (vm *LibvirtClientMachine) domainXML(diskPath string, isoPath string) string {
+	return fmt.Sprintf(`<domain type='kvm'>
   <name>%s</name>
   <memory unit='MiB'>%d</memory>
-  <vcpu>%d</vcpu>
+  <vcpu>%d</vcpu>%s
   <os>
     <type arch='x86_64'>hvm</type>
     <boot dev='hd'/>
@@ -230,16 +225,62 @@ func (vm *LibvirtClientMachine) Create() error {
       <target type='serial' port='0'/>
     </console>
   </devices>
-</domain>`, vm.Name, vm.Memory, vm.CPU, diskPath, isoPath, vm.NetworkName)
+</domain>`, vm.Name, vm.Memory, vm.CPU, vm.cpuXML(), diskPath, isoPath, vm.NetworkName)
+}
 
-	// Define and start domain
-	domain, err := vm.client.DomainDefineXML(domainXML)
+// deleteVolumes removes volumes that were created by a call to Create() which did not succeed
+func (vm *LibvirtClientMachine) deleteVolumes(paths ...string) {
+	for _, path := range paths {
+		vol, err := vm.client.StorageVolLookupByPath(path)
+		if err == nil {
+			err = vm.client.StorageVolDelete(vol, 0)
+		}
+		if err != nil {
+			slog.Warn("failed to clean up volume", "path", path, "error", err)
+		}
+	}
+}
+
+func (vm *LibvirtClientMachine) Create() error {
+
+	if len(vm.Name) > 63 {
+		return fmt.Errorf("VM name '%s' is too long; must be 63 characters or less", vm.Name)
+	}
+
+	slog.Debug("creating VM", "name", vm.Name)
+
+	err := vm.openClient()
 	if err != nil {
 		return err
 	}
+	defer vm.closeClient()
+
+	isoPath, err := vm.createCloudInitISO()
+	if err != nil {
+		return fmt.Errorf("failed to create cloud-init ISO: %v", err)
+	}
+
+	diskPath, err := vm.createDisk()
+	if err != nil {
+		vm.deleteVolumes(isoPath)
+		return fmt.Errorf("failed to create disk: %v", err)
+	}
+
+	// Define and start domain
+	// If either step fails, clean up so that the next attempt can start over instead of finding leftovers
+	domain, err := vm.client.DomainDefineXML(vm.domainXML(diskPath, isoPath))
+	if err != nil {
+		vm.deleteVolumes(isoPath, diskPath)
+		return fmt.Errorf("failed to define domain: %v", err)
+	}
 
 	if err := vm.client.DomainCreate(domain); err != nil {
-		return err
+		if undefineErr := vm.client.DomainUndefine(domain); undefineErr != nil {
+			slog.Warn("failed to clean up domain", "name", vm.Name, "error", undefineErr)
+		} else {
+			vm.deleteVolumes(isoPath, diskPath)
+		}
+		return fmt.Errorf("failed to start domain: %v", err)
 	}
 
 	return nil

@@ -8,5 +8,5 @@ spec:
     spec:
       containers:
       - name: manager
-        image: ghcr.io/joshuagrisham/cluster-api-provider-libvirt:latest
+        image: ghcr.io/joshuagrisham/cluster-api-provider-libvirt:0.3.0
         imagePullPolicy: Always

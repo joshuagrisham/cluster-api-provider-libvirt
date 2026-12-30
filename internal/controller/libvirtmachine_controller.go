@@ -46,7 +46,7 @@ type LibvirtMachineReconciler struct {
 // move the current state of the cluster closer to the desired state.
 //
 // For more details, check Reconcile and its Result here:
-// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.22.4/pkg/reconcile
+// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.25.3/pkg/reconcile
 func (r *LibvirtMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request) (_ ctrl.Result, rerr error) {
 	log := ctrl.LoggerFrom(ctx)
 
@@ -314,6 +314,16 @@ func getLibvirtClientMachine(libvirtMachine *infrav1.LibvirtMachine) *libvirtcli
 		backingImageFormat = *libvirtMachine.Spec.BackingImageFormat
 	}
 
+	cpuMode := string(infrav1.CPUModeHostPassthrough)
+	if libvirtMachine.Spec.CPUMode != nil {
+		cpuMode = string(*libvirtMachine.Spec.CPUMode)
+	}
+
+	cpuModel := ""
+	if libvirtMachine.Spec.CPUModel != nil {
+		cpuModel = *libvirtMachine.Spec.CPUModel
+	}
+
 	return &libvirtclient.LibvirtClientMachine{
 		// NOTE: ideally, we could use "{namespace}-{name}" like this: fmt.Sprintf("%s-%s", libvirtMachine.Namespace, libvirtMachine.Name)
 		// but because this will become the hostname of the VM, this name can be too long in some cases (e.g. when created as part of a ClusterClass)
@@ -321,6 +331,8 @@ func getLibvirtClientMachine(libvirtMachine *infrav1.LibvirtMachine) *libvirtcli
 		NetworkName:        networkName,
 		StoragePoolName:    storagePoolName,
 		CPU:                libvirtMachine.Spec.CPU,
+		CPUMode:            cpuMode,
+		CPUModel:           cpuModel,
 		Memory:             libvirtMachine.Spec.Memory,
 		DiskSize:           libvirtMachine.Spec.DiskSize,
 		BackingImagePath:   libvirtMachine.Spec.BackingImagePath,

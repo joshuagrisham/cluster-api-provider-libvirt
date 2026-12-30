@@ -300,6 +300,16 @@ func (in *LibvirtMachineSpec) DeepCopyInto(out *LibvirtMachineSpec) {
 		*out = new(string)
 		**out = **in
 	}
+	if in.CPUMode != nil {
+		in, out := &in.CPUMode, &out.CPUMode
+		*out = new(CPUMode)
+		**out = **in
+	}
+	if in.CPUModel != nil {
+		in, out := &in.CPUModel, &out.CPUModel
+		*out = new(string)
+		**out = **in
+	}
 	if in.BackingImageFormat != nil {
 		in, out := &in.BackingImageFormat, &out.BackingImageFormat
 		*out = new(string)
