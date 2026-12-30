@@ -5,6 +5,9 @@ Currently the release process is manual. A workflow could be set up in the futur
 ```sh
 export CAPLV_VERSION=0.3.0
 
+# Pin the image version used in the release manifests (commit this change before tagging the release)
+sed -i "s|\(cluster-api-provider-libvirt\):.*|\1:$CAPLV_VERSION|" config/default/manager_image_patch.yaml
+
 # Generate manifests
 make manifests generate
 
@@ -22,13 +25,15 @@ docker build --push \
 docker tag ghcr.io/joshuagrisham/cluster-api-provider-libvirt:$CAPLV_VERSION ghcr.io/joshuagrisham/cluster-api-provider-libvirt:0.3
 docker push ghcr.io/joshuagrisham/cluster-api-provider-libvirt:0.3
 
-# Tag and push latest
-docker tag ghcr.io/joshuagrisham/cluster-api-provider-libvirt:$CAPLV_VERSION ghcr.io/joshuagrisham/cluster-api-provider-libvirt:latest
-docker push ghcr.io/joshuagrisham/cluster-api-provider-libvirt:latest
-
 # Create infrastructure-components.yaml
 kustomize build config/default > infrastructure-components.yaml
+
+# Check that the image is pinned to the new version
+grep "image: ghcr.io/joshuagrisham/cluster-api-provider-libvirt:$CAPLV_VERSION$" infrastructure-components.yaml
 ```
+
+> [!WARNING]
+> Do not move the `latest` image tag to a new version. The manifests of CAPLV `0.2.0` and `0.2.1` use `latest` and always pull it, so those installations would switch to the new version the next time that their controller pod starts, without their CRDs being upgraded.
 
 Finally, create a new release with tag matching `v$CAPLV_VERSION` and upload these files to the release:
 
@@ -49,4 +54,4 @@ cp templates/*.yaml /tmp/infrastructure-libvirt/v$CAPLV_VERSION/
 echo /tmp/infrastructure-libvirt/v$CAPLV_VERSION/infrastructure-components.yaml
 ```
 
-Note that this will still require the desired image to be pushed and available. You may wish to temporarily update the image tag in the local `infrastructure-components.yaml` file if you want to test with an image that is not tagged `latest`.
+Note that this will still require the desired image to be pushed and available. You may wish to temporarily update the image tag in the local `infrastructure-components.yaml` file if you want to test with a different image tag.

@@ -45,8 +45,8 @@ type LibvirtMachineSpec struct {
 	CPU int32 `json:"cpu"`
 
 	// CPUMode is the libvirt CPU mode of the LibvirtMachine: one of "host-passthrough", "host-model", "maximum", or "custom".
-	// Uses the default CPU of the hypervisor if not specified, which is typically a very basic model that is not able to run
-	// distributions which require a newer x86-64 microarchitecture level (e.g. RHEL 9 and its derivatives require x86-64-v2).
+	// Uses "host-passthrough" if not specified, as the default CPU of the hypervisor is typically a very basic model that is not
+	// able to run software which requires a newer x86-64 microarchitecture level (e.g. RHEL 9 and its derivatives require x86-64-v2).
 	// Only applied when the virtual machine is created; changing it does not affect a virtual machine which already exists.
 	// +optional
 	CPUMode *CPUMode `json:"cpuMode,omitempty"`

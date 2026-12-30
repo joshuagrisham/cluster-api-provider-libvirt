@@ -314,7 +314,7 @@ func getLibvirtClientMachine(libvirtMachine *infrav1.LibvirtMachine) *libvirtcli
 		backingImageFormat = *libvirtMachine.Spec.BackingImageFormat
 	}
 
-	cpuMode := ""
+	cpuMode := string(infrav1.CPUModeHostPassthrough)
 	if libvirtMachine.Spec.CPUMode != nil {
 		cpuMode = string(*libvirtMachine.Spec.CPUMode)
 	}

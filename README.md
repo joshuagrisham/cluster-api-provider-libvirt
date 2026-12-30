@@ -311,7 +311,7 @@ For more examples, feel free to head on over to the [examples](./examples/) fold
 
 ### CPU mode
 
-Some distributions will not boot on the very basic CPU model that the hypervisor uses by default. For example, RHEL 9 and its derivatives (Rocky Linux 9, AlmaLinux 9, etc) require at least `x86-64-v2` and will otherwise panic with `Fatal glibc error: CPU does not support x86-64-v2`.
+CAPLV gives virtual machines the same CPU as the host (`host-passthrough`) unless you choose something else. This is because some distributions will not boot on the very basic CPU model that the hypervisor uses by default. For example, RHEL 9 and its derivatives (Rocky Linux 9, AlmaLinux 9, etc) require at least `x86-64-v2` and will otherwise panic with `Fatal glibc error: CPU does not support x86-64-v2`.
 
 This also affects container images, regardless of which distribution the virtual machine itself is running. For example, the `calico-node` container used by RKE2's default CNI (`canal`) will crash with the same error, which leaves you with `Nodes` that are `Ready` but without a working pod network.
 
@@ -319,8 +319,7 @@ You can control this with `spec.cpuMode` (and `spec.cpuModel`) of the `LibvirtMa
 
 | `cpuMode` | Description |
 | --- | --- |
-| _(not set)_ | Use the hypervisor's default CPU |
-| `host-passthrough` | Expose the host's CPU as-is |
+| `host-passthrough` | Expose the host's CPU as-is (used if `cpuMode` is not set) |
 | `host-model` | Use the closest matching CPU model known by Libvirt |
 | `maximum` | Enable every feature that the hypervisor can provide |
 | `custom` | Use the model named in `cpuModel` (required for this mode), e.g. `Skylake-Client` |
@@ -333,9 +332,9 @@ spec:
       cpuMode: host-passthrough
 ```
 
-The provided templates use `host-passthrough` unless you change it, either with `LIBVIRT_CPU_MODE` or, for the `ClusterClass`-based flavors, with the `cpuMode` variable of the `Cluster`. Run `virsh domcapabilities` on the Libvirt host to see which modes and models it supports.
+In the provided templates you can change it either with `LIBVIRT_CPU_MODE` or, for the `ClusterClass`-based flavors, with the `cpuMode` variable of the `Cluster`. Run `virsh domcapabilities` on the Libvirt host to see which modes and models it supports.
 
-The CPU mode is only applied when a virtual machine is created. To change it for an existing cluster, create a new `LibvirtMachineTemplate` and reference it from the control plane or `MachineDeployment` so that the machines are rolled out again.
+The CPU mode is only applied when a virtual machine is created. Virtual machines created by CAPLV `0.2.x` or earlier keep the hypervisor's default CPU until they are replaced. To change it for an existing cluster, create a new `LibvirtMachineTemplate` and reference it from the control plane or `MachineDeployment` so that the machines are rolled out again.
 
 ## Troubleshooting and other considerations
 

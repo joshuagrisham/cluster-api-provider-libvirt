@@ -88,7 +88,7 @@ var _ = Describe("LibvirtMachine Controller", func() {
 				if cpuMode != nil {
 					Expect(external.CPUMode).To(Equal(string(*cpuMode)))
 				} else {
-					Expect(external.CPUMode).To(BeEmpty())
+					Expect(external.CPUMode).To(Equal(string(infrav1.CPUModeHostPassthrough)))
 				}
 				if cpuModel != nil {
 					Expect(external.CPUModel).To(Equal(*cpuModel))
