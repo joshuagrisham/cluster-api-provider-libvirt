@@ -24,7 +24,7 @@ There also appear to be [several other ones on GitHub](https://github.com/search
 - CAPLV version `0.1.x` is **_ONLY_** compatible with CAPI `1.10.x` and API version `v1beta1`
 - CAPLV version `0.2.x` is **_ONLY_** compatible with CAPI `1.12.x` and API version `v1beta2`
 - CAPLV version `0.3.x` is compatible with CAPI `1.13.x`, `1.14.x`, and `1.15.x` and API version `v1beta2`
-  - If you are using RKE2, use version `0.27.x` of the [RKE2 providers](https://github.com/rancher/cluster-api-provider-rke2)
+  - If you are using RKE2, use version `0.27.x` of the [RKE2 providers](https://github.com/rancher/cluster-api-provider-rke2). This version supports the CAPI `v1beta2` contract and is built against CAPI `1.14`, and `0.27.4` has been tested together with CAPLV `0.3.x` on CAPI `1.13`, `1.14`, and `1.15`. Older versions of the RKE2 providers are built against older versions of CAPI and have not been tested with CAPLV `0.3.x`.
 
 The reason it is like this is so that CAPLV `0.1.x` can be used out-of-the-box with Rancher 2.13.x and Rancher Turtles (otherwise it throws errors that it does not support `v1beta2`).
 
